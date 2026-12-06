@@ -1,4 +1,5 @@
 import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import {
@@ -203,5 +204,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return;
   }
 
-  Readable.fromWeb(upstreamResponse.body as NodeReadableStream<Uint8Array>).pipe(res);
+  try {
+    await pipeline(Readable.fromWeb(upstreamResponse.body as NodeReadableStream<Uint8Array>), res);
+  } catch {
+    // The upstream dropped mid-stream or the client disconnected. pipeline() has already
+    // destroyed both streams, so there is nothing left to send; an unhandled stream
+    // 'error' would otherwise surface as an uncaught exception.
+  }
 }
